@@ -1,0 +1,13 @@
+{
+  "name": "tasklab-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "bootstrap": "3.4.1",
+    "jquery": "3.4.1",
+    "lodash": "4.17.11"
+  },
+  "devDependencies": {
+    "handlebars": "4.7.6"
+  }
+}

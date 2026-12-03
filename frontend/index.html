@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>TaskLab - CRUD</title>
+  <link rel="stylesheet" href="/static/node_modules/bootstrap/dist/css/bootstrap.min.css">
+</head>
+<body>
+  <nav class="navbar navbar-inverse">
+    <div class="container">
+      <div class="navbar-header">
+        <span class="navbar-brand">TaskLab CRUD</span>
+      </div>
+      <p class="navbar-text navbar-right" id="user-badge">Não autenticado</p>
+    </div>
+  </nav>
+
+  <div class="container">
+    <!-- Login -->
+    <div id="login-panel" class="panel panel-default">
+      <div class="panel-heading"><strong>Login</strong> (ex: alice / alice123 ou bob / bob123)</div>
+      <div class="panel-body">
+        <form id="login-form" class="form-inline">
+          <div class="form-group">
+            <input type="text" id="username" class="form-control" placeholder="Usuário" required>
+          </div>
+          <div class="form-group">
+            <input type="password" id="password" class="form-control" placeholder="Senha" required>
+          </div>
+          <button type="submit" class="btn btn-primary">Entrar</button>
+          <span id="login-error" class="text-danger" style="margin-left: 10px;"></span>
+        </form>
+      </div>
+    </div>
+
+    <!-- Área autenticada -->
+    <div id="app-panel" style="display: none;">
+      <div class="row">
+        <div class="col-md-4">
+          <div class="panel panel-primary">
+            <div class="panel-heading" id="form-title">Nova Nota</div>
+            <div class="panel-body">
+              <form id="note-form">
+                <input type="hidden" id="note-id">
+                <div class="form-group">
+                  <label for="note-title">Título</label>
+                  <input type="text" id="note-title" class="form-control" required>
+                </div>
+                <div class="form-group">
+                  <label for="note-content">Conteúdo</label>
+                  <textarea id="note-content" class="form-control" rows="3" required></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="note-status">Status</label>
+                  <select id="note-status" class="form-control">
+                    <option value="aberta">Aberta</option>
+                    <option value="concluida">Concluída</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-success">Salvar</button>
+                <button type="button" id="cancel-edit" class="btn btn-default" style="display:none;">Cancelar</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-8">
+          <div class="panel panel-default">
+            <div class="panel-heading">
+              <div class="row">
+                <div class="col-xs-6"><strong>Minhas Notas</strong></div>
+                <div class="col-xs-6">
+                  <div class="input-group input-group-sm">
+                    <input type="text" id="search-input" class="form-control" placeholder="Buscar por título...">
+                    <span class="input-group-btn">
+                      <button class="btn btn-default" id="search-btn" type="button">Buscar</button>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <table class="table table-striped">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Título</th>
+                  <th>Conteúdo</th>
+                  <th>Status</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="notes-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/node_modules/jquery/dist/jquery.min.js"></script>
+  <script src="/static/node_modules/bootstrap/dist/js/bootstrap.min.js"></script>
+  <script src="/static/node_modules/lodash/lodash.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
