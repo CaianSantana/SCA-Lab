@@ -17,8 +17,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 DB_PATH = BASE_DIR / "backend" / "lab.db"
 
-# VULNERABILIDADE 1: Hardcoded Secret (pego por Semgrep e Trivy Secret Scan)
-JWT_SECRET = "sk_live_hardcoded_super_secret_key_99887766"
+JWT_SECRET = "sk_live_51H8x92KlmN0pQrStUvWxYz1234567890AbCdEfGhIjKlMnOpQrStUvWxYz"
 JWT_ALGORITHM = "HS256"
 
 
@@ -52,9 +51,7 @@ def init_db():
         """
     )
 
-    # Seed inicial (apenas se vazio)
     if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
-        # VULNERABILIDADE 2: Hash fraco com MD5 sem salt (pego pelo Semgrep)
         alice_pw = hashlib.md5(b"alice123").hexdigest()
         bob_pw = hashlib.md5(b"bob123").hexdigest()
         cur.execute(
@@ -106,15 +103,12 @@ def get_current_user_id(authorization: Optional[str]) -> int:
         raise HTTPException(status_code=401, detail="Token inválido")
 
 
-# ---------- AUTH ----------
-
 @app.post("/api/login")
 def login(data: LoginRequest):
     pw_hash = hashlib.md5(data.password.encode()).hexdigest()
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     cur = conn.cursor()
-    # SQL Injection no mesmo escopo do sqlite3.connect -> detectado pelo Semgrep OSS
     cur.execute(
         f"SELECT id, username FROM users WHERE username = '{data.username}' AND password_hash = '{pw_hash}'"
     )
@@ -132,7 +126,6 @@ def login(data: LoginRequest):
     return {"access_token": token, "user_id": user["id"], "username": user["username"]}
 
 
-# ---------- CRUD DE NOTAS ----------
 
 @app.get("/api/notes")
 def list_notes(
@@ -144,7 +137,6 @@ def list_notes(
     conn.row_factory = sqlite3.Row
     cur = conn.cursor()
     if q:
-        # SQL Injection detectado pelo Semgrep OSS
         cur.execute(
             f"SELECT id, owner_id, title, content, status FROM notes WHERE owner_id = {user_id} AND title LIKE '%{q}%'"
         )
@@ -160,10 +152,8 @@ def list_notes(
 
 @app.get("/api/notes/{note_id}")
 def get_note(note_id: int, authorization: Optional[str] = Header(default=None)):
-    # Autentica o usuário, mas NÃO valida se a nota pertence a ele
     _ = get_current_user_id(authorization)
     conn = get_db()
-    # VULNERABILIDADE 5: IDOR / BOLA (falha de lógica — SAST geralmente não detecta)
     row = conn.execute(
         "SELECT id, owner_id, title, content, status FROM notes WHERE id = ?",
         (note_id,),
@@ -196,7 +186,6 @@ def update_note(
 ):
     _ = get_current_user_id(authorization)
     conn = get_db()
-    # VULNERABILIDADE 5 (IDOR também no UPDATE): altera nota de qualquer usuário
     cur = conn.execute(
         "UPDATE notes SET title = ?, content = ?, status = ? WHERE id = ?",
         (note.title, note.content, note.status, note_id),
@@ -212,7 +201,6 @@ def update_note(
 def delete_note(note_id: int, authorization: Optional[str] = Header(default=None)):
     _ = get_current_user_id(authorization)
     conn = get_db()
-    # VULNERABILIDADE 5 (IDOR também no DELETE)
     cur = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
     conn.commit()
     conn.close()
@@ -221,7 +209,6 @@ def delete_note(note_id: int, authorization: Optional[str] = Header(default=None
     return {"deleted": note_id}
 
 
-# ---------- EXTRAS CLÁSSICOS (RCE REAL / RISCO CRÍTICO) ----------
 
 @app.post("/api/notes/import-yaml")
 def import_note_yaml(
@@ -229,8 +216,6 @@ def import_note_yaml(
     authorization: Optional[str] = Header(default=None),
 ):
     user_id = get_current_user_id(authorization)
-    # VULNERABILIDADE 6: Unsafe YAML Deserialization -> RCE real via PyYAML 5.3.1 (CVE-2020-14343)
-    # Pego TANTO pelo Trivy (dependência crítica) QUANTO pelo Semgrep (uso inseguro de full_load)
     data = yaml.load(payload.raw_yaml, Loader=yaml.FullLoader)
     conn = get_db()
     cur = conn.execute(
@@ -251,12 +236,9 @@ def import_note_yaml(
 @app.get("/api/system/ping")
 def ping_host(host: str, authorization: Optional[str] = Header(default=None)):
     _ = get_current_user_id(authorization)
-    # VULNERABILIDADE 7: OS Command Injection (pego pelo Semgrep)
     output = subprocess.check_output(f"ping -c 1 {host}", shell=True, text=True)
     return {"output": output}
 
-
-# ---------- SERVIR FRONT-END ESTÁTICO ----------
 
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
