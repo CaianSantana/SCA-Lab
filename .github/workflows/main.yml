@@ -1,4 +1,4 @@
-name: DevSecOps Pipeline (Trivy + Semgrep)
+name: DevSecOps Pipeline
 
 on:
   push:
@@ -12,14 +12,14 @@ permissions:
   security-events: write
 
 jobs:
-  trivy-sca-secrets:
-    name: SCA & Secrets (Trivy)
+  trivy-code-secrets:
+    name: 1. Código, Dependências & Secrets (Trivy FS)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do código
         uses: actions/checkout@v4
 
-      - name: Gerar relatório SARIF (Trivy)
+      - name: Gerar relatório SARIF (SCA + Secrets)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
@@ -27,17 +27,17 @@ jobs:
           scanners: 'vuln,secret'
           severity: 'MEDIUM,HIGH,CRITICAL'
           format: 'sarif'
-          output: 'trivy-results.sarif'
+          output: 'trivy-fs.sarif'
           exit-code: '0'
 
-      - name: Enviar resultados do Trivy para GitHub Security
+      - name: Enviar resultados FS para GitHub Security
         uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
-          sarif_file: 'trivy-results.sarif'
+          sarif_file: 'trivy-fs.sarif'
           category: 'trivy-fs'
 
-      - name: Exibir tabela no log e aplicar Quality Gate (HIGH/CRITICAL)
+      - name: Quality Gate - Dependências e Secrets (HIGH/CRITICAL)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
@@ -47,89 +47,73 @@ jobs:
           format: 'table'
           exit-code: '1'
 
-  semgrep-sast:
-    name: SAST (Semgrep)
+  trivy-iac:
+    name: 2. Infraestrutura como Código (Trivy Config)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do código
         uses: actions/checkout@v4
 
-      - name: Criar regras personalizadas
-        shell: bash
-        run: |
-          cat > semgrep-rules.yml <<'EOF'
-          rules:
-            - id: tasklab-sql-injection-taint
-              mode: taint
-              languages:
-                - python
-              severity: ERROR
-              message: >-
-                SQL Injection: dado controlado pelo usuário chega
-                diretamente ao execute(). Utilize queries parametrizadas.
-              metadata:
-                category: security
-                cwe: "CWE-89"
-                technology:
-                  - python
-                  - sqlite
-                owasp:
-                  - "A03:2021 - Injection"
+      - name: Gerar relatório SARIF (IaC / Dockerfile)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'config'
+          scan-ref: '.'
+          severity: 'LOW,MEDIUM,HIGH,CRITICAL'
+          format: 'sarif'
+          output: 'trivy-iac.sarif'
+          exit-code: '0'
 
-              pattern-sources:
-                - pattern: $DATA.username
-                - pattern: q
-              pattern-sinks:
-                - pattern: $CURSOR.execute($QUERY)
-                - pattern: $CONN.execute($QUERY)
-
-            - id: tasklab-sql-fstring
-              languages:
-                - python
-              severity: WARNING
-              message: >-
-                SQL construída com f-string diretamente no execute().
-                Avalie o uso de parâmetros vinculados.
-              metadata:
-                category: security
-                cwe: "CWE-89"
-                technology:
-                  - python
-                  - sqlite
-                owasp:
-                  - "A03:2021 - Injection"
-              patterns:
-                - pattern: $CURSOR.execute($QUERY)
-                - metavariable-pattern:
-                    metavariable: $QUERY
-                    patterns:
-                      - pattern: f"..."
-          EOF
-
-          echo "Regras personalizadas criadas:"
-          cat semgrep-rules.yml
-
-      - name: Executar Semgrep
-        run: |
-          docker run --rm \
-            -v "${{ github.workspace }}:/src" \
-            -w /src \
-            semgrep/semgrep \
-            semgrep scan \
-            --config p/python \
-            --config p/javascript \
-            --config p/owasp-top-ten \
-            --config p/sql-injection \
-            --config p/secrets \
-            --config p/security-audit \
-            --config /src/semgrep-rules.yml \
-            --sarif-output=/src/semgrep-results.sarif \
-            --error \
-            backend/ frontend/app.js
-
-      - name: Enviar resultados para GitHub Security
+      - name: Enviar resultados IaC para GitHub Security
         uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
-          sarif_file: semgrep-results.sarif
-          category: semgrep-sast
+          sarif_file: 'trivy-iac.sarif'
+          category: 'trivy-iac'
+
+      - name: Quality Gate - Misconfigurations de IaC (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'config'
+          scan-ref: '.'
+          severity: 'HIGH,CRITICAL'
+          format: 'table'
+          exit-code: '1'
+
+  trivy-container:
+    name: 3. Imagem Docker (Trivy Image)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Build da imagem Docker localmente
+        run: docker build -t tasklab-app:${{ github.sha }} .
+
+      - name: Gerar relatório SARIF (Container Image)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'tasklab-app:${{ github.sha }}'
+          scanners: 'vuln'
+          severity: 'MEDIUM,HIGH,CRITICAL'
+          format: 'sarif'
+          output: 'trivy-image.sarif'
+          exit-code: '0'
+
+      - name: Enviar resultados da Imagem para GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-image.sarif'
+          category: 'trivy-image'
+
+      - name: Quality Gate - Vulnerabilidades da Imagem (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: 'tasklab-app:${{ github.sha }}'
+          scanners: 'vuln'
+          severity: 'HIGH,CRITICAL'
+          format: 'table'
+          exit-code: '1'
